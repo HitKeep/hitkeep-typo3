@@ -1,10 +1,10 @@
 # HitKeep for TYPO3
 
-A small Composer extension that loads the existing async HitKeep tracker on public HTML pages. Tested with TYPO3 **14.3.9**, PHP **8.4.24**, and SQLite. The dependency range is restricted to 14.3.x; other versions are not qualified. No database tables, credentials, backend reports, or tracker fork.
+This Composer extension loads [HitKeep’s tracker](https://hitkeep.com/guides/tracking/tracker-architecture/) on public TYPO3 pages. Tested with TYPO3 **14.3.9**, PHP **8.4.24**, and SQLite. The dependency range is restricted to 14.3.x; other versions are not qualified. No database tables, credentials, backend reports, or tracker fork.
 
 This is a source implementation candidate, available at [HitKeep/hitkeep-typo3](https://github.com/HitKeep/hitkeep-typo3). No Packagist or TER release has been published. `hitkeep/typo3` and extension key `hitkeep` remain proposed distribution identities, subject to publisher ownership checks before a package release.
 
-## Install and configure
+## Get started
 
 To install the source candidate in a TYPO3 Composer project, add the GitHub VCS repository and require its development branch:
 
@@ -89,5 +89,9 @@ Build a local package with `composer archive --format=zip --dir=build --file=hit
 Packagist and TER are **separate publication gates**. Neither has been performed for this source candidate. Before Packagist: verify namespace and public repository ownership, public source/issues and private security contacts, clean matching tag/version/artifact, and the installed-artifact test matrix. Before TER: additionally verify the TYPO3.org identity and owned `hitkeep` key, current Tailor/TER metadata and upload artifact requirements, license/security policy compliance, and a clean TER-artifact installation. TER listing does not imply independent security certification. No release credentials belong in the archive.
 
 The extension's README is the initial operator guide. A maintainer must add a focused TYPO3 integration guide to the separately owned HitKeep documentation website before a public package release; no main-application or documentation-site source is changed by this extension repository.
+
+## Contributing
+
+We welcome [AI-assisted contributions](https://github.com/HitKeep/.github/blob/main/CONTRIBUTING.md). Run the [development checks](#development-and-release-gates) and include the TYPO3 and PHP versions you tested.
 
 Report reproducible non-sensitive problems in [GitHub issues](https://github.com/HitKeep/hitkeep-typo3/issues). For vulnerabilities, use the private reporting route in [SECURITY.md](SECURITY.md).
