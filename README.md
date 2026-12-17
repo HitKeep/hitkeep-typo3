@@ -1,6 +1,6 @@
 # HitKeep for TYPO3
 
-This Composer extension loads [HitKeep’s tracker](https://hitkeep.com/guides/tracking/tracker-architecture/) on public TYPO3 pages. Tested with TYPO3 **14.3.9**, PHP **8.4.24**, and SQLite. The dependency range is restricted to 14.3.x; other versions are not qualified. No database tables, credentials, backend reports, or tracker fork.
+This Composer extension adds [HitKeep’s tracker](https://hitkeep.com/guides/tracking/tracker-architecture/) to public TYPO3 pages. It supports TYPO3 14.3.x. We tested 14.3.14 on PHP 8.2.36 and 8.4.28 with SQLite. The extension needs no extra database tables or credentials.
 
 This is a source implementation candidate, available at [HitKeep/hitkeep-typo3](https://github.com/HitKeep/hitkeep-typo3). No Packagist or TER release has been published. `hitkeep/typo3` and extension key `hitkeep` remain proposed distribution identities, subject to publisher ownership checks before a package release.
 
