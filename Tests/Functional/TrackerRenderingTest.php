@@ -75,22 +75,29 @@ final class TrackerRenderingTest extends FunctionalTestCase
     public function testBrowserEvidence(): void
     {
         $directory = getenv('HITKEEP_BROWSER_EVIDENCE');
-        if (!$directory) {
-            self::markTestSkipped('Set HITKEEP_BROWSER_EVIDENCE to export rendered browser fixtures.');
+        $host = getenv('HITKEEP_BROWSER_HOST');
+        if (!$directory || !$host) {
+            self::markTestSkipped('Set HITKEEP_BROWSER_EVIDENCE and HITKEEP_BROWSER_HOST to export rendered browser fixtures.');
         }
         $writer = GeneralUtility::makeInstance(SiteWriter::class);
-        $writer->writeSettings('site1', ['hitkeep.enabled' => true, 'hitkeep.host' => getenv('HITKEEP_BROWSER_HOST')]);
+        $writer->writeSettings('site1', ['hitkeep.enabled' => true, 'hitkeep.host' => $host, 'hitkeep.excludePaths' => ['/private']]);
         GeneralUtility::makeInstance(\TYPO3\CMS\Core\Configuration\SiteConfiguration::class)->siteConfigurationChanged();
         GeneralUtility::makeInstance(\TYPO3\CMS\Core\Cache\CacheManager::class)->flushCaches();
-        foreach (['enabled', 'staff', 'disabled'] as $mode) {
+        foreach (['enabled', 'cached', 'staff', 'private', 'disabled'] as $mode) {
             if ($mode === 'disabled') {
                 $writer->writeSettings('site1', ['hitkeep.enabled' => false]);
                 GeneralUtility::makeInstance(\TYPO3\CMS\Core\Configuration\SiteConfiguration::class)->siteConfigurationChanged();
                 GeneralUtility::makeInstance(\TYPO3\CMS\Core\Cache\CacheManager::class)->flushCaches();
             }
-            $response = $this->executeFrontendSubRequest(new InternalRequest('https://site1.example/'), $mode === 'staff' ? (new InternalRequestContext())->withBackendUserId(1) : null);
+            $url = 'https://site1.example/' . ($mode === 'private' ? 'private' : '');
+            $response = $this->executeFrontendSubRequest(new InternalRequest($url), $mode === 'staff' ? (new InternalRequestContext())->withBackendUserId(1) : null);
             self::assertSame(200, $response->getStatusCode());
-            file_put_contents($directory . '/' . $mode . '.html', (string)$response->getBody());
+            if ($mode === 'cached') {
+                self::assertNotSame('', $response->getHeaderLine('X-TYPO3-Debug-Cache'));
+            }
+            $html = (string)$response->getBody();
+            self::assertSame(in_array($mode, ['enabled', 'cached'], true) ? 1 : 0, substr_count($html, '/hk.js'), $mode);
+            self::assertNotFalse(file_put_contents($directory . '/' . $mode . '.html', $html));
         }
     }
 
@@ -115,6 +122,9 @@ final class TrackerRenderingTest extends FunctionalTestCase
         self::assertStringContainsString('Public fixture', (string)$response->getBody());
         self::assertStringNotContainsString('/hk.js', (string)$response->getBody());
         self::assertSame(3, (int)$this->getConnectionPool()->getConnectionForTable('pages')->count('*', 'pages', []));
+        if ($directory = getenv('HITKEEP_BROWSER_EVIDENCE')) {
+            self::assertNotFalse(file_put_contents($directory . '/removed.html', (string)$response->getBody()));
+        }
     }
 
     public function testExcludedPath(): void
