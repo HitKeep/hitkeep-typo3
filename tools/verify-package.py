@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Install the actual local archive in a clean, disposable TYPO3 test project."""
+"""Qualify one candidate ZIP in an offline TYPO3 project with locked dependencies."""
 import hashlib
 import json
-import pathlib
+import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
 
-source = pathlib.Path(__file__).resolve().parents[1]
-archive = pathlib.Path(sys.argv[1]).resolve()
-fixture = pathlib.Path(tempfile.mkdtemp(prefix='hitkeep-typo3-package-'))
-manifest = json.loads((source / 'composer.json').read_text())
+source = Path(__file__).resolve().parents[1]
+archive = Path(sys.argv[1]).resolve(strict=True)
+php = sys.argv[2] if len(sys.argv) > 2 else '8.4'
+assert php in ('8.2', '8.4')
+cache = (source / 'build/cache/files').resolve(strict=True)
+lock = json.loads((source / 'composer.lock').read_text())
 with zipfile.ZipFile(archive) as package:
     names = package.namelist()
     assert 'Classes/UserFunc/Tracker.php' in names
@@ -20,33 +23,93 @@ with zipfile.ZipFile(archive) as package:
     assert 'Configuration/Sets/HitKeep/setup.typoscript' in names
     assert not any(name.startswith(('vendor/', 'Tests/', 'public/', 'var/', '.git/', 'tools/')) for name in names)
     assert not any(name.endswith(('.pem', '.log', '.sqlite')) for name in names)
-package = {key: manifest[key] for key in ['name', 'type', 'require', 'autoload', 'extra']}
-package.update(version='0.1.0', dist={'type': 'zip', 'url': 'file:///dist/' + archive.name})
-project = {
-    'name': 'hitkeep/typo3-install-fixture', 'type': 'project',
-    'repositories': [{'type': 'package', 'package': package}],
-    'require': {'hitkeep/typo3': '0.1.0'},
-    'require-dev': manifest['require-dev'], 'autoload-dev': manifest['autoload-dev'],
-    'config': manifest['config'], 'extra': {'typo3/cms': {'web-dir': 'public'}},
-}
-(fixture / 'composer.json').write_text(json.dumps(project, indent=2) + '\n')
-shutil.copytree(source / 'Tests', fixture / 'Tests')
-shutil.copy(source / 'phpunit.xml', fixture / 'phpunit.xml')
-command = ['docker', 'run', '--rm', '--entrypoint', 'sh', '-v', str(fixture) + ':/app', '-v', str(archive.parent) + ':/dist:ro', '-w', '/app', 'ddev/ddev-webserver:v1.25.4', '-c', 'COMPOSER_ALLOW_SUPERUSER=1 composer install --no-interaction --prefer-dist && vendor/bin/phpunit -c phpunit.xml']
-print('Fixture:', fixture, flush=True)
-print('Archive SHA256:', hashlib.sha256(archive.read_bytes()).hexdigest(), flush=True)
-tested = subprocess.run(command, check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-print(tested.stdout, flush=True)
-assert 'OK (' in tested.stdout or 'OK, but some tests were skipped!' in tested.stdout, 'PHPUnit must actually finish; a bootstrap exit is not a passing suite'
-# Composer must not modify the CMS content database on package removal/reinstall.
-databases = list((fixture / 'public').rglob('*.sqlite'))
-assert databases, 'Native functional fixture must create SQLite content databases'
-before = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in databases}
-command[-1] = 'COMPOSER_ALLOW_SUPERUSER=1 composer remove hitkeep/typo3 --no-interaction --no-scripts && COMPOSER_ALLOW_SUPERUSER=1 composer require hitkeep/typo3:0.1.0 --no-interaction --no-scripts'
-# Keep the framework/core installed so package removal is isolated to the adapter.
-project['require']['typo3/cms-frontend'] = manifest['require']['typo3/cms-frontend']
-(fixture / 'composer.json').write_text(json.dumps(project, indent=2) + '\n')
-subprocess.run(command, check=True)
-assert before == {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in databases}
-print('PASS: clean archive install/render; package removal/reinstall leaves fixture database bytes unchanged.')
-print('Limit: no-scripts removal/reinstall is Composer dependency lifecycle proof; site-set removal/purge rendering is tested separately.')
+    manifest = json.loads(package.read('composer.json'))
+    assert manifest['extra']['typo3/cms']['extension-key'] == 'hitkeep'
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def release(version, name):
+    package = {key: manifest[key] for key in ['name', 'type', 'require', 'autoload', 'extra']}
+    return dict(package, version=version, dist={'type': 'zip', 'url': 'file:///dist/' + name})
+
+with tempfile.TemporaryDirectory(prefix='hitkeep-typo3-') as temp:
+    fixture = Path(temp)
+    app, dist = fixture / 'app', fixture / 'dist'
+    app.mkdir()
+    dist.mkdir()
+    shutil.copy(archive, dist / 'candidate.zip')
+    # Rehearse replacement with a marked development fixture, never a claimed historical release.
+    shutil.copy(archive, dist / 'fixture.zip')
+    with zipfile.ZipFile(dist / 'fixture.zip', 'a') as old:
+        old.writestr('fixture-only.txt', 'synthetic upgrade marker')
+    packages = [release('0.1.0-dev', 'fixture.zip'), release('0.1.0', 'candidate.zip')]
+    project = {
+        'name': 'hitkeep/typo3-install-fixture', 'type': 'project',
+        'repositories': [{'type': 'package', 'package': packages + lock['packages'] + lock['packages-dev']}, {'packagist.org': False}],
+        'require': {'hitkeep/typo3': '0.1.0', 'typo3/cms-frontend': manifest['require']['typo3/cms-frontend']},
+        'require-dev': manifest['require-dev'], 'autoload-dev': manifest['autoload-dev'],
+        'config': {**manifest['config'], 'cache-read-only': True}, 'extra': {'typo3/cms': {'web-dir': 'public'}},
+    }
+    (app / 'composer.json').write_text(json.dumps(project) + '\n')
+    shutil.copytree(source / 'Tests', app / 'Tests')
+    shutil.copy(source / 'phpunit.xml', app / 'phpunit.xml')
+    evidence = app / 'evidence'
+    evidence.mkdir()
+    command = [
+        'docker', 'run', '--rm', '--pull=never', '--network=none', '--memory=800m', '--cpus=1',
+        '--cap-drop=ALL', '--security-opt=no-new-privileges', '--entrypoint', 'php' + php,
+        '--user', f'{os.getuid()}:{os.getgid()}', '-e', 'HOME=/tmp',
+        '-v', f'{app}:/app', '-v', f'{dist}:/dist:ro', '-v', f'{cache}:/cache/files:ro',
+        '-e', 'COMPOSER_DISABLE_NETWORK=1', '-e', 'COMPOSER_CACHE_DIR=/cache',
+        '-e', 'HITKEEP_BROWSER_EVIDENCE=/app/evidence', '-e', 'HITKEEP_BROWSER_HOST=https://analytics.invalid/prefix',
+        '-w', '/app', 'ddev/ddev-webserver:v1.25.6',
+    ]
+
+    def composer(*args):
+        subprocess.run(command + ['/usr/local/bin/composer', *args, '--no-interaction', '--prefer-dist', '--no-progress', '--no-scripts'], check=True)
+
+    def render():
+        for html in evidence.glob('*.html'):
+            html.unlink()
+        result = subprocess.run(command + ['vendor/bin/phpunit', '-c', 'phpunit.xml'], text=True, stdout=subprocess.PIPE)
+        print(result.stdout, flush=True)
+        result.check_returncode()
+        assert 'OK (' in result.stdout, 'PHPUnit must complete without skips'
+        assert {file.stem for file in evidence.glob('*.html')} == {'enabled', 'cached', 'private', 'staff', 'disabled', 'removed'}
+
+    composer('install')
+    render()
+    databases = list((app / 'public').rglob('*.sqlite'))
+    assert databases
+    before = [digest(path) for path in databases]
+    subprocess.run(command + ['/usr/local/bin/composer', 'remove', 'hitkeep/typo3', '--no-interaction', '--no-scripts'], check=True)
+    installed = app / 'vendor/hitkeep/typo3'
+    assert not installed.exists()
+    composer('require', 'hitkeep/typo3:0.1.0-dev')
+    assert (installed / 'fixture-only.txt').is_file()
+    composer('require', 'hitkeep/typo3:0.1.0')
+    assert not (installed / 'fixture-only.txt').exists()
+    assert before == [digest(path) for path in databases], 'Package changes modified the content database'
+    render()
+    versions = subprocess.check_output(command + ['-r', """
+        require "vendor/autoload.php";
+        echo PHP_VERSION, " / TYPO3 ", Composer\\InstalledVersions::getPrettyVersion("typo3/cms-core"),
+             " / SQLite ", SQLite3::version()["versionString"];
+    """], text=True)
+    report = f"""# HitKeep 0.1.0 source candidate
+
+PHP {versions}
+
+Archive SHA-256 `{digest(archive)}`
+
+Passed clean installation, cold and warm page rendering, staff and excluded pages, disable and site-set removal.
+Composer removed the extension and upgraded a marked development fixture to this ZIP without changing database bytes.
+The rendered HTML files accompany this report. Browser delivery requires a separate local check.
+"""
+    (evidence / 'qualification.md').write_text(report)
+    output = source / 'build' / ('evidence-' + php)
+    # A previous browser run cannot qualify newly rendered HTML.
+    (output / 'browser.json').unlink(missing_ok=True)
+    shutil.copytree(evidence, output, dirs_exist_ok=True)
+    print(report)

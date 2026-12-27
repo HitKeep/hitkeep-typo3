@@ -21,6 +21,10 @@ final class TrackerTest extends TestCase
     {
         yield ['https://analytics.example', 'https://analytics.example/hk.js'];
         yield ['https://custom.example:8443/prefix/', 'https://custom.example:8443/prefix/hk.js'];
+        yield ['https://analytics.example/hk.js/tenant', 'https://analytics.example/hk.js/tenant/hk.js'];
+        yield ['https://analytics.example/hk.js', null];
+        yield ['https://analytics.example/prefix/hk.js', null];
+        yield ['https://analytics.example/prefix/hk.js/', null];
         foreach (['', 'http://example.org', '//example.org', 'javascript:alert(1)', 'https://user:pass@example.org', 'https://example.org?x=1', 'https://example.org#x', "https://example.org\n", 'https://example.org/" onload="x', 'https://example.org/%22', 'https://example.org/../x', 'https://example.org\\evil', 'https://example.org:99999', 'https://example.org//x'] as $host) {
             yield [$host, null];
         }

@@ -1,6 +1,6 @@
 # HitKeep for TYPO3
 
-This Composer extension adds [HitKeep’s tracker](https://hitkeep.com/guides/tracking/tracker-architecture/) to public TYPO3 pages. It supports TYPO3 14.3.x. We tested 14.3.14 on PHP 8.2.36 and 8.4.28 with SQLite. The extension needs no extra database tables or credentials.
+This Composer extension adds [HitKeep’s tracker](https://hitkeep.com/guides/tracking/tracker-architecture/) to public TYPO3 pages. It targets TYPO3 14.3.x. Each [package qualification run](#development-and-release-gates) records the exact TYPO3, PHP and SQLite versions with the archive digest. The extension needs no extra database tables or credentials.
 
 This is a source implementation candidate, available at [HitKeep/hitkeep-typo3](https://github.com/HitKeep/hitkeep-typo3). No Packagist or TER release has been published. `hitkeep/typo3` and extension key `hitkeep` remain proposed distribution identities, subject to publisher ownership checks before a package release.
 
@@ -68,7 +68,7 @@ Back up the site's Composer lock and site configuration. Update only the extensi
 
 To disable, set `hitkeep.enabled: false` and purge caches. To uninstall, disable first, remove `hitkeep/tracker` from each site's dependencies and any explicit import, remove the extension's settings keys, then `composer remove hitkeep/typo3` and purge caches again. Do not remove other site settings or dependencies. The extension has no content/database cleanup: pages, content, and analytics already stored in HitKeep remain intact. Manual snippets/CMP loaders must be removed separately if present.
 
-For rollback, restore the prior reviewed package/Composer lock and site configuration together, then purge caches. The first version has no prior public release; local package removal/reinstallation is verified, not an upgrade from an invented historical release.
+For rollback, restore the prior reviewed package/Composer lock and site configuration together, then purge caches. The first candidate has no prior public release. The upgrade check uses a marked local development copy.
 
 ## Development and release gates
 
@@ -84,7 +84,11 @@ composer test
 
 Functional tests use TYPO3's testing framework, SQLite, actual frontend subrequests, DI/callable enforcement, and a persistent page-cache backend. Optional browser fixture export uses `HITKEEP_BROWSER_EVIDENCE` (an existing writable directory) and `HITKEEP_BROWSER_HOST` (a local HTTPS tracker base); it runs only when both are explicitly supplied. It never contacts a configured host from PHP.
 
-Build a local package with `composer archive --format=zip --dir=build --file=hitkeep-0.1.0`. The archive excludes tests, tooling, dependencies, local runtime state, and the development lock. Validate and install the ZIP in a clean fixture before releasing.
+From the repository root, run `bash tools/qualify.sh 8.2` and `bash tools/qualify.sh 8.4` with Docker and Python 3. Each run downloads the locked dependencies into `build/cache`, then uses network-disabled containers to build and install the candidate ZIP. The check renders cold, cached, staff, excluded, disabled and removed-site-set pages, removes the Composer package, installs a marked development fixture, upgrades it to the candidate, checks the SQLite files and reruns PHPUnit. The archive excludes tests, tooling, dependencies, local runtime state and the development lock.
+
+Find the HTML and `qualification.md` in `build/evidence-8.2` or `build/evidence-8.4`. CI posts the generated notes in the job summary. To repeat the offline portion with the downloaded cache, run `python3 tools/verify-package.py build/hitkeep-0.1.0.zip 8.4` on the reviewed ZIP.
+
+For browser acceptance, import `checkPages` from the absolute path to `tools/browser.mjs` in `ego-browser nodejs`. Call `await checkPages({page, directory, trackerPath})` with your test page, the absolute evidence directory and a verified local `hk.js`. The driver serves the exported HTML over IPv6 loopback, fulfills the tracker request locally and sends pageviews to a loopback sink. The resulting `browser.json` records the tracker SHA-256 and expected pageview counts for public, cached, staff, excluded, disabled, removed, DNT and opted-out cases.
 
 Packagist and TER are **separate publication gates**. Neither has been performed for this source candidate. Before Packagist: verify namespace and public repository ownership, public source/issues and private security contacts, clean matching tag/version/artifact, and the installed-artifact test matrix. Before TER: additionally verify the TYPO3.org identity and owned `hitkeep` key, current Tailor/TER metadata and upload artifact requirements, license/security policy compliance, and a clean TER-artifact installation. TER listing does not imply independent security certification. No release credentials belong in the archive.
 
