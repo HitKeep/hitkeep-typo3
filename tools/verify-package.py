@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Qualify one candidate ZIP in an offline TYPO3 project with locked dependencies."""
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -10,13 +11,18 @@ import sys
 import tempfile
 import zipfile
 
+if not __debug__:
+    raise SystemExit('Qualification requires Python assertions. Disable optimization and rerun.')
+
 source = Path(__file__).resolve().parents[1]
 archive = Path(sys.argv[1]).resolve(strict=True)
 php = sys.argv[2] if len(sys.argv) > 2 else '8.4'
 assert php in ('8.2', '8.4')
 cache = (source / 'build/cache/files').resolve(strict=True)
 lock = json.loads((source / 'composer.lock').read_text())
-with zipfile.ZipFile(archive) as package:
+# Both PHP runs can target the same ZIP. Check and install a single snapshot.
+snapshot = archive.read_bytes()
+with zipfile.ZipFile(BytesIO(snapshot)) as package:
     names = package.namelist()
     assert 'Classes/UserFunc/Tracker.php' in names
     assert 'Configuration/Services.yaml' in names
@@ -38,9 +44,10 @@ with tempfile.TemporaryDirectory(prefix='hitkeep-typo3-') as temp:
     app, dist = fixture / 'app', fixture / 'dist'
     app.mkdir()
     dist.mkdir()
-    shutil.copy(archive, dist / 'candidate.zip')
+    candidate = dist / 'candidate.zip'
+    candidate.write_bytes(snapshot)
     # Rehearse replacement with a marked development fixture, never a claimed historical release.
-    shutil.copy(archive, dist / 'fixture.zip')
+    shutil.copy(candidate, dist / 'fixture.zip')
     with zipfile.ZipFile(dist / 'fixture.zip', 'a') as old:
         old.writestr('fixture-only.txt', 'synthetic upgrade marker')
     packages = [release('0.1.0-dev', 'fixture.zip'), release('0.1.0', 'candidate.zip')]
@@ -97,11 +104,14 @@ with tempfile.TemporaryDirectory(prefix='hitkeep-typo3-') as temp:
         echo PHP_VERSION, " / TYPO3 ", Composer\\InstalledVersions::getPrettyVersion("typo3/cms-core"),
              " / SQLite ", SQLite3::version()["versionString"];
     """], text=True)
+    archive_sha256 = hashlib.sha256(snapshot).hexdigest()
+    if digest(archive) != archive_sha256 or digest(candidate) != archive_sha256:
+        raise RuntimeError('The archive changed during qualification. Rerun against the final ZIP.')
     report = f"""# HitKeep 0.1.0 source candidate
 
 PHP {versions}
 
-Archive SHA-256 `{digest(archive)}`
+Archive SHA-256 `{archive_sha256}`
 
 Passed clean installation, cold and warm page rendering, staff and excluded pages, disable and site-set removal.
 Composer removed the extension and upgraded a marked development fixture to this ZIP without changing database bytes.
