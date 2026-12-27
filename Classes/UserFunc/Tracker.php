@@ -64,6 +64,7 @@ final readonly class Tracker
         }
         $path = $url['path'] ?? '';
         return preg_match('!^(?:/[A-Za-z0-9_~.\-]+)*/?$!D', $path) === 1
+            && !str_ends_with(rtrim($path, '/'), '/hk.js')
             && !in_array('.', explode('/', $path), true)
             && !in_array('..', explode('/', $path), true);
     }
