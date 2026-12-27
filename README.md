@@ -92,7 +92,7 @@ For browser acceptance, import `checkPages` from the absolute path to `tools/bro
 
 Packagist and TER are **separate publication gates**. Neither has been performed for this source candidate. Before Packagist: verify namespace and public repository ownership, public source/issues and private security contacts, clean matching tag/version/artifact, and the installed-artifact test matrix. Before TER: additionally verify the TYPO3.org identity and owned `hitkeep` key, current Tailor/TER metadata and upload artifact requirements, license/security policy compliance, and a clean TER-artifact installation. TER listing does not imply independent security certification. No release credentials belong in the archive.
 
-The extension's README is the initial operator guide. A maintainer must add a focused TYPO3 integration guide to the separately owned HitKeep documentation website before a public package release; no main-application or documentation-site source is changed by this extension repository.
+The [TYPO3 installation guide](https://hitkeep.com/guides/integrations/typo3/) covers source installation, per-site settings, cache invalidation and pageview verification.
 
 ## Contributing
 

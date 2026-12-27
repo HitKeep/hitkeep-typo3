@@ -63,6 +63,6 @@
     "self-hosted"
   ],
   "support": {
-    "docs": "https://hitkeep.com/guides/tracking/tracker-architecture/"
+    "docs": "https://hitkeep.com/guides/integrations/typo3/"
   }
 }
