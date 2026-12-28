@@ -19,4 +19,4 @@ settings:
     default: []
     category: hitkeep
     label: Excluded path prefixes
-    description: Absolute paths, matching the path itself and its children. A slash excludes the entire site.
+    description: Each absolute path includes its children. A single / excludes the site. Use full page loads into and out of excluded sections. The referrer may still contain the path on a same-origin return. If paths are sensitive or full loads are impossible, keep HitKeep disabled.
