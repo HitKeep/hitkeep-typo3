@@ -46,6 +46,12 @@ The set attaches `page.987654321` as a `USER_INT`. Use the conventional `page` P
 
 Tracking is disabled by default. Backend sessions, authenticated frontend users, frontend previews, non-HTML output, and excluded paths receive no tracker from this extension. Exclusions match a path itself and its children; `/private` does not match `/private-other`. `/` excludes everything. Public caches outside TYPO3 must not serve a guest response to staff or authenticated users; honor TYPO3's cache-control/session behavior. The extension cannot identify staff when their browser sends no authenticated session.
 
+TYPO3 checks `hitkeep.excludePaths` when it renders HTML. If your router changes the URL with `pushState`, the loaded `hk.js` script can still send pageviews and events for excluded paths. Load a new document when entering or leaving an excluded section.
+
+Even after a full page load, `document.referrer` can include the excluded path when you return to a public page on the same origin. If the paths are sensitive or you can’t require full page loads, keep `hitkeep.enabled: false`.
+
+Follow a link from a public page to an excluded page and check that the browser loads a new HTML document without `hk.js`. Disabling SPA pageviews alone still allows events on the current path.
+
 HitKeep owns DNT and `hk_ignore` visitor opt-out behavior. The extension does not override either, add visitor identities, or store analytics in TYPO3. Loading `hk.js` itself still contacts the selected host even when tracker-side DNT or opt-out suppresses ingestion. The tracker may use an opaque session tuple and explicit visitor preference storage; do not describe this as universally storage-free or consent-exempt.
 
 Where consent is required before any tracker resource loads, leave `hitkeep.enabled: false` and let your existing CMP insert the official snippet only after consent. Do not enable both loaders. There is no universal CMP adapter or server-side consent-cookie interpretation here; cached HTML must never encode visitor consent. An unconfigured or disabled extension emits no script before consent.
